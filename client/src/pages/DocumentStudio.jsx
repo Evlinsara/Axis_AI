@@ -8,6 +8,17 @@ import {
 } from "lucide-react";
 import "./DocumentStudio.css";
 import axios from "axios";
+import html2pdf from "html2pdf.js";
+import DOMPurify from "dompurify";
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  HeadingLevel,
+} from "docx";
+import { marked } from "marked";
+import { saveAs } from "file-saver";
 
 const templates = [
   { name: "Project Proposal", desc: "Create a structured project proposal.", icon: "📋" },
@@ -47,6 +58,7 @@ function DocumentStudio() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [generatedContent, setGeneratedContent] = useState("");
+  const [extractedText, setExtractedText] = useState("");
   const fileInputRef = useRef(null);
 
   const updateSetting = (key, value) => {
@@ -67,91 +79,206 @@ function DocumentStudio() {
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const startVoiceInput = () => {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
 
-    if (!SpeechRecognition) {
-      setMessage("Speech recognition is not supported in this browser. Try Chrome.");
-      return;
-    }
+const startVoiceInput = () => {
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
 
-    const recognition = new SpeechRecognition();
-    recognition.lang = "en-IN";
-    recognition.interimResults = true;
-    recognition.continuous = false;
+  if (!SpeechRecognition) {
+    setMessage("Speech recognition is not supported. Please use Chrome.");
+    return;
+  }
 
-    recognition.onstart = () => {
-      setListening(true);
-      setMessage("Listening... Speak your instructions.");
-    };
+  const recognition = new SpeechRecognition();
 
-    recognition.onresult = (event) => {
-      let transcript = "";
+  recognition.lang = "en-IN";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  recognition.maxAlternatives = 1;
 
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
-      }
-
-      setPrompt((prev) => {
-        const separator = prev.trim() ? " " : "";
-        return prev + separator + transcript;
-      });
-    };
-
-    recognition.onerror = () => {
-      setMessage("Voice input could not be completed. Please try again.");
-      setListening(false);
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognition.start();
+  recognition.onstart = () => {
+    setListening(true);
+    setMessage("Listening... Speak clearly.");
   };
 
-  
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+
+    console.log("Recognized speech:", transcript);
+
+    setPrompt((prev) =>
+      prev.trim() ? `${prev.trim()} ${transcript}` : transcript
+    );
+
+    setMessage("Voice input captured successfully!");
+  };
+
+  recognition.onerror = (event) => {
+    console.error("Speech recognition error:", event.error);
+    setMessage(`Voice input error: ${event.error}`);
+    setListening(false);
+  };
+
+  recognition.onend = () => {
+    setListening(false);
+  };
+
+  try {
+    recognition.start();
+  } catch (error) {
+    console.error("Could not start recognition:", error);
+    setMessage("Could not start voice recognition. Please try again.");
+    setListening(false);
+  }
+};
+ 
+
+
 const handleGenerate = async () => {
-  if (!prompt.trim() && files.length === 0) {
+  const isGenerate = activeTab === "Generate";
+
+  // Generate requires a prompt or uploaded file
+  if (isGenerate && !prompt.trim() && files.length === 0) {
     setMessage("Please enter a prompt or upload a document.");
     return;
   }
 
-  const request = {
-    task: activeTab.toLowerCase(),
-    template: selectedTemplate,
-    prompt,
-    files: files.map((file) => file.name),
-    preferences: Object.fromEntries(
-      Object.entries(settings).filter(([key]) => enabled[key])
-    ),
-  };
+  // Refine and Translate require existing document content
+  if (!isGenerate && !generatedContent.trim() && !extractedText.trim() && files.length === 0) {
+    setMessage("Please generate or upload a document first.");
+    return;
+  }
+
+  if (activeTab === "Refine" && !prompt.trim()) {
+    setMessage("Please describe how you want to improve the document.");
+    return;
+  }
 
   try {
     setLoading(true);
-    setMessage("Sending your request to AXIS AI...");
 
-    const response = await axios.post(
-      "http://127.0.0.1:8000/api/documents/generate",
-      request
+    let documentText = "";
+
+    // Extract uploaded documents when present
+    if (files.length > 0) {
+      setMessage("Extracting text from uploaded documents...");
+
+      const extractionResults = await Promise.all(
+        files.map(async (file) => {
+          const formData = new FormData();
+          formData.append("file", file);
+
+          const response = await axios.post(
+            "http://127.0.0.1:8000/api/documents/extract",
+            formData
+          );
+
+          return response.data;
+        })
+      );
+
+      const readableResults = extractionResults.filter((result) =>
+        result.extracted_text?.trim()
+      );
+
+      if (readableResults.length === 0) {
+        setMessage("No readable text was found. Scanned PDFs may require OCR.");
+        return;
+      }
+
+      documentText = readableResults
+        .map((result) => `Document: ${result.filename}\n${result.extracted_text}`)
+        .join("\n\n");
+
+      setExtractedText(documentText);
+    }
+
+    const preferences = Object.fromEntries(
+      Object.entries(settings).filter(([key]) => enabled[key])
     );
+
+    let response;
+
+    if (activeTab === "Generate") {
+      setExtractedText("");
+      setGeneratedContent("");
+
+      const effectivePrompt = `
+User Instructions:
+${prompt.trim() || "Analyze the uploaded document and provide a useful summary."}
+
+${documentText ? `
+Extracted Document Content:
+${documentText}
+
+Use the extracted document content as the source for your response.
+` : ""}
+`;
+
+      setMessage("Sending request to AXIS AI...");
+
+      response = await axios.post(
+        "http://127.0.0.1:8000/api/documents/generate",
+        {
+          task: "generate",
+          template: selectedTemplate,
+          prompt: effectivePrompt,
+          files: files.map((file) => file.name),
+          preferences,
+        }
+      );
+
+    } else {
+      const sourceContent =
+        generatedContent.trim() || documentText.trim() || extractedText.trim();
+
+      const endpoint =
+        activeTab === "Refine"
+          ? "refine"
+          : "translate";
+
+      const instruction =
+        activeTab === "Refine"
+          ? prompt.trim()
+          : prompt.trim() || "Translate the document naturally.";
+
+      setMessage(
+        activeTab === "Refine"
+          ? "Refining your document with AXIS AI..."
+          : `Translating your document into ${settings.language}...`
+      );
+
+      response = await axios.post(
+        `http://127.0.0.1:8000/api/documents/${endpoint}`,
+        {
+          content: sourceContent,
+          instruction,
+          language: settings.language,
+          preferences,
+        }
+      );
+    }
 
     console.log("Backend response:", response.data);
 
-setGeneratedContent(response.data.generated_content || "");
-setMessage(response.data.message);
+    setGeneratedContent(response.data.generated_content || "");
+    setMessage(response.data.message);
+
   } catch (error) {
-    console.error("API error:", error);
+    console.error("Document processing error:", error);
 
     setMessage(
       error.response?.data?.detail ||
-      "Could not connect to AXIS AI backend. Please check whether FastAPI is running."
+      "Document processing failed. Please check the backend."
     );
+
   } finally {
     setLoading(false);
   }
 };
+
+
+
   const handleCopy = async () => {
   try {
     await navigator.clipboard.writeText(generatedContent);
@@ -175,6 +302,229 @@ const handleDownload = () => {
 
   URL.revokeObjectURL(url);
 };
+
+const handleWordDownload = async () => {
+  try {
+    const tokens = marked.lexer(generatedContent);
+    const paragraphs = [];
+
+    const convertInline = (items = [], formatting = {}) => {
+      const runs = [];
+
+      items.forEach((item) => {
+        if (item.type === "strong" || item.type === "em" || item.type === "del") {
+          runs.push(
+            ...convertInline(item.tokens || [], {
+              ...formatting,
+              bold: item.type === "strong" ? true : formatting.bold,
+              italic: item.type === "em" ? true : formatting.italic,
+              strike: item.type === "del" ? true : formatting.strike,
+            })
+          );
+        } else if (item.type === "codespan") {
+          runs.push(new TextRun({
+            text: item.text,
+            font: "Consolas",
+            ...formatting,
+          }));
+        } else if (item.type === "br") {
+          runs.push(new TextRun({ break: 1 }));
+        } else if (item.type === "link") {
+          runs.push(
+            ...convertInline(item.tokens || [{ type: "text", text: item.text }], formatting)
+          );
+        } else if (item.type === "text" && item.tokens) {
+          runs.push(...convertInline(item.tokens, formatting));
+        } else {
+          const text = item.text ?? item.raw ?? "";
+          if (text) {
+            runs.push(new TextRun({
+              text,
+              ...formatting,
+            }));
+          }
+        }
+      });
+
+      return runs;
+    };
+
+    tokens.forEach((token) => {
+      if (token.type === "heading") {
+        const level = Math.min(token.depth, 3);
+
+        paragraphs.push(
+          new Paragraph({
+            heading: [
+              HeadingLevel.HEADING_1,
+              HeadingLevel.HEADING_2,
+              HeadingLevel.HEADING_3,
+            ][level - 1],
+            children: convertInline(token.tokens),
+            spacing: { before: 240, after: 120 },
+          })
+        );
+      } else if (token.type === "paragraph") {
+        paragraphs.push(
+          new Paragraph({
+            children: convertInline(token.tokens),
+            spacing: { after: 180 },
+          })
+        );
+      } else if (token.type === "list") {
+        token.items.forEach((item, index) => {
+          paragraphs.push(
+            new Paragraph({
+              bullet: token.ordered ? undefined : { level: 0 },
+              children: [
+                ...(token.ordered
+                  ? [new TextRun(`${index + 1}. `)]
+                  : []),
+                ...convertInline(item.tokens),
+              ],
+              spacing: { after: 100 },
+            })
+          );
+        });
+      } else if (token.type === "blockquote") {
+        (token.tokens || []).forEach((item) => {
+          paragraphs.push(
+            new Paragraph({
+              indent: { left: 500 },
+              children: convertInline(item.tokens || []),
+              spacing: { after: 120 },
+            })
+          );
+        });
+      } else if (token.type === "hr") {
+        paragraphs.push(
+          new Paragraph({
+            text: "",
+            border: {
+              bottom: {
+                style: "single",
+                size: 1,
+                color: "AAAAAA",
+                space: 1,
+              },
+            },
+          })
+        );
+      }
+    });
+
+    const doc = new Document({
+      sections: [
+        {
+          children: paragraphs,
+        },
+      ],
+    });
+
+    const blob = await Packer.toBlob(doc);
+
+    saveAs(blob, "AXIS_AI_Generated_Document.docx");
+
+    setMessage("Formatted Word document downloaded successfully!");
+  } catch (error) {
+    console.error("Word export error:", error);
+    setMessage("Unable to export Word document.");
+  }
+};
+
+const handlePDFDownload = async () => {
+  let container;
+
+  try {
+    const html = await marked.parse(generatedContent);
+    const cleanHTML = DOMPurify.sanitize(html);
+
+    container = document.createElement("div");
+    container.innerHTML = cleanHTML;
+
+    container.style.width = "180mm";
+    container.style.padding = "12mm";
+    container.style.background = "#ffffff";
+    container.style.color = "#222222";
+    container.style.fontFamily = "Arial, sans-serif";
+    container.style.fontSize = "11pt";
+    container.style.lineHeight = "1.6";
+    container.style.boxSizing = "border-box";
+    // Ensure all headings are visible in the PDF
+container.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach((heading) => {
+  heading.style.setProperty("color", "#222222", "important");
+  heading.style.setProperty("background-color", "transparent", "important");
+});
+    container.querySelectorAll("h1").forEach((heading) => {
+  heading.style.fontSize = "22pt";
+  heading.style.color = "#222222";
+  heading.style.marginBottom = "16px";
+});
+
+container.querySelectorAll("h2").forEach((heading) => {
+  heading.style.fontSize = "17pt";
+  heading.style.color = "#222222";
+  heading.style.marginTop = "20px";
+});
+
+container.querySelectorAll("h3").forEach((heading) => {
+  heading.style.fontSize = "14pt";
+  heading.style.color = "#222222";
+});
+
+    container.querySelectorAll("p, li").forEach((element) => {
+      element.style.marginBottom = "8px";
+    });
+
+    container.querySelectorAll("table").forEach((table) => {
+      table.style.width = "100%";
+      table.style.borderCollapse = "collapse";
+    });
+
+    container.querySelectorAll("th, td").forEach((cell) => {
+      cell.style.border = "1px solid #cccccc";
+      cell.style.padding = "6px";
+    });
+
+    document.body.appendChild(container);
+
+    await html2pdf()
+      .set({
+        margin: [12, 12, 12, 12],
+        filename: "AXIS_AI_Generated_Document.pdf",
+        image: {
+          type: "jpeg",
+          quality: 0.98,
+        },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+        },
+        jsPDF: {
+          unit: "mm",
+          format: "a4",
+          orientation: "portrait",
+        },
+        pagebreak: {
+          mode: ["css", "legacy"],
+        },
+      })
+      .from(container)
+      .save();
+
+    setMessage("PDF downloaded successfully!");
+  } catch (error) {
+    console.error("PDF export error:", error);
+    setMessage("Unable to export PDF document.");
+  } finally {
+    if (container && container.parentNode) {
+      container.parentNode.removeChild(container);
+    }
+  }
+};
+
+
   const renderPreference = (key, label, content) => (
     <div className="preference-item">
       <div className="preference-heading">
@@ -323,7 +673,7 @@ const handleDownload = () => {
               type="file"
               hidden
               multiple
-              accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp"
+              accept=".pdf,.docx"
               onChange={handleFiles}
             />
           </section>
@@ -334,7 +684,6 @@ const handleDownload = () => {
                 <span>Uploaded files ({files.length})</span>
                 <FileUp size={17} />
               </div>
-
               {files.map((file, index) => (
                 <div className="file-row" key={`${file.name}-${index}`}>
                   <FileImage size={19} />
@@ -347,6 +696,20 @@ const handleDownload = () => {
                   </button>
                 </div>
               ))}
+            </section>
+          )}
+
+          {extractedText && (
+            <section className="uploaded-files">
+              <div className="uploaded-title">
+                <span>Extracted Document Content</span>
+                <FileText size={17} />
+              </div>
+              <textarea
+                className="generated-editor"
+                value={extractedText}
+                readOnly
+              />
             </section>
           )}
 
@@ -384,9 +747,18 @@ const handleDownload = () => {
         </button>
 
         <button type="button" onClick={handleDownload}>
-          <Download size={16} />
-          Download
-        </button>
+  <Download size={16} />
+  Download TXT
+</button>
+
+<button type="button" onClick={handleWordDownload}>
+  <FileText size={16} />
+  Download Word
+</button>
+<button type="button" onClick={handlePDFDownload}>
+  <FileText size={16} />
+  Download PDF
+</button>
       </div>
     </div>
 

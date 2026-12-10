@@ -43,7 +43,7 @@
   display: grid;
   place-items: center;
   background: #e8ecff;
-  color: #5269d8;
+  color: #23b76b;
   border-radius: 14px;
 }
 
@@ -97,7 +97,7 @@
 
 .template-card:hover,
 .template-card.selected {
-  border-color: #7187e8;
+  border-color: #307e3d;
   background: #f4f6ff;
 }
 
@@ -123,7 +123,7 @@
 }
 
 .selected-check {
-  color: #5269d8;
+  color: #52d891;
   flex-shrink: 0;
 }
 
@@ -131,7 +131,7 @@
   display: flex;
   gap: 10px;
   background: #f2f4ff;
-  color: #5269d8;
+  color: #52d89c;
   border-radius: 9px;
   padding: 13px;
   margin-top: 20px;
@@ -168,8 +168,8 @@
 }
 
 .tab.active {
-  color: #5269d8;
-  border-bottom: 2px solid #5269d8;
+  color: #52d8bf;
+  border-bottom: 2px solid #52d88a;
   font-weight: 600;
 }
 
@@ -177,7 +177,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #5269d8;
+  color: #52d8c2;
   margin-bottom: 18px;
 }
 
@@ -208,11 +208,11 @@
   font: inherit;
   font-size: 13px;
   line-height: 1.7;
-  color: #344054;
+  color: #f1f2f4;
 }
 
 .prompt-card textarea::placeholder {
-  color: #a0a9b7;
+  color: #b1a0b7;
 }
 
 .prompt-toolbar {
@@ -243,8 +243,8 @@
 }
 
 .prompt-actions button:hover {
-  border-color: #5269d8;
-  color: #5269d8;
+  border-color: #52d8b9;
+  color: #52d8b4;
 }
 
 .prompt-actions button.recording {
@@ -270,7 +270,7 @@
   font-size: 12px;
   font-weight: 600;
   margin-bottom: 12px;
-  color: #5269d8;
+  color: #52d8ae;
 }
 
 .file-row {
@@ -279,7 +279,7 @@
   gap: 10px;
   padding: 9px 0;
   border-top: 1px solid #edf0f4;
-  color: #5269d8;
+  color: #52d8ae;
 }
 
 .file-row div {
@@ -318,12 +318,12 @@
   padding: 14px;
   border-radius: 9px;
   margin-top: 17px;
-  color: #5269d8;
+  color: #52d8a5;
 }
 
 .input-hint strong {
   font-size: 12px;
-  color: #344054;
+  color: #f5f6f8;
 }
 
 .input-hint p {
@@ -339,7 +339,7 @@
   border: 1px solid #dbeafe;
   border-radius: 8px;
   padding: 12px;
-  color: #2457a7;
+  color: #edeff4;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -354,15 +354,15 @@
   padding: 14px;
   border: 0;
   border-radius: 8px;
-  background: #5269d8;
-  color: #fff;
+  background: hsl(168, 63%, 58%);
+  color: #f3f5f4;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .generate-button:hover {
-  background: #4057c2;
+  background: #2b9874;
 }
 
 .generate-button:disabled {
@@ -381,7 +381,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #5269d8;
+  color: #52d8c2;
 }
 
 .settings-heading h3 {
@@ -427,7 +427,7 @@
 }
 
 .toggle.active {
-  background: #5269d8;
+  background: #52d89e;
 }
 
 .toggle.active span {
@@ -455,7 +455,7 @@
 .preference-control input:focus,
 .preference-control select:focus,
 .preference-control textarea:focus {
-  border-color: #7187e8;
+  border-color: #71e8ad;
   box-shadow: 0 0 0 2px #5269d81a;
 }
 
@@ -515,15 +515,15 @@
   margin-top: 24px;
   padding: 22px;
   background: #ffffff;
-  border: 1px solid #e4e7ec;
+  border: 1px solid #296748;
   border-radius: 14px;
 }
 
 .generated-header {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
   margin-bottom: 18px;
 }
 
@@ -543,9 +543,15 @@
 
 .generated-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  width: 100%;
 }
-
+.generated-actions button {
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
 .generated-actions button,
 .generated-footer button {
   display: inline-flex;
@@ -556,6 +562,7 @@
   border: 1px solid #e1e5eb;
   border-radius: 8px;
   background: #fff;
+  color: #344054;
   cursor: pointer;
   font-size: 13px;
 }
@@ -582,7 +589,7 @@
 }
 
 .generated-editor:focus {
-  border-color: #8172d5;
+  border-color: #276d5d;
 }
 
 .generated-footer {
@@ -590,7 +597,7 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 14px;
-  color: #858b97;
+  color: #1d4331;
   font-size: 12px;
 }
 
